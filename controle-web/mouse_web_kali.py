@@ -62,6 +62,16 @@ def detect_backend():
         return "x11"
     sys.exit("ERRO: sessão gráfica não detectada. Abra o terminal no desktop.")
 
+def socket_is_active(path):
+    probe = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    try:
+        probe.connect(path)
+        return True
+    except OSError:
+        return False
+    finally:
+        probe.close()
+
 def start_wayland_daemon():
     global YDOTOOL_SOCKET
     runtime = os.getenv("XDG_RUNTIME_DIR")
@@ -71,10 +81,8 @@ def start_wayland_daemon():
     env = os.environ.copy()
     env["YDOTOOL_SOCKET"] = YDOTOOL_SOCKET
 
-    if os.path.exists(YDOTOOL_SOCKET):
-        probe = subprocess.run(["ydotool", "debug"], env=env, capture_output=True, text=True)
-        if probe.returncode == 0:
-            return
+    if socket_is_active(YDOTOOL_SOCKET):
+        return
 
     print("Wayland usa /dev/uinput para criar mouse e teclado virtuais.")
     if os.geteuid() != 0:
@@ -91,10 +99,8 @@ def start_wayland_daemon():
         if process.poll() is not None:
             detail = process.stderr.read().strip() if process.stderr else ""
             sys.exit("ERRO ao iniciar ydotoold. Confira /dev/uinput. " + detail)
-        if os.path.exists(YDOTOOL_SOCKET):
-            probe = subprocess.run(["ydotool", "debug"], env=env, capture_output=True, text=True)
-            if probe.returncode == 0:
-                return
+        if os.path.exists(YDOTOOL_SOCKET) and socket_is_active(YDOTOOL_SOCKET):
+            return
         time.sleep(0.2)
     sys.exit("ERRO: ydotoold não criou o socket. Verifique as permissões de /dev/uinput.")
 
