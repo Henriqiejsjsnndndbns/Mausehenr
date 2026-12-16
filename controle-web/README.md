@@ -1,30 +1,36 @@
 # Controle Web para Mouse e Teclado
 
-Ferramenta adicional dentro do repositório Mausehenr. Não altera nem substitui o `run.py` original.
+Ferramenta adicional dentro do repositório Mausehenr. Não substitui nem altera o `run.py` antigo.
 
-## Executar no Kali Linux
+## Instalar e executar no Kali Linux
 
-Abra um terminal dentro do desktop gráfico X11 e execute:
+No terminal do notebook, execute:
 
 ```bash
+sudo apt update
+sudo apt install -y git python3
+git clone https://github.com/Henriqiejsjsnndndbns/Mausehenr.git
+cd Mausehenr/controle-web
 python3 mouse_web_kali.py
 ```
 
-Se `xdotool` estiver ausente, o script perguntará antes de instalar via `sudo apt-get`.
+Se `xdotool` estiver ausente, o programa pedirá autorização para instalá-lo com `sudo apt-get`.
 
-Abra no navegador do celular o endereço com token exibido no terminal. Celular e notebook precisam estar na mesma rede Wi-Fi.
+Depois, abra no navegador do celular o endereço completo exibido no terminal. Celular e notebook precisam estar conectados à mesma rede Wi-Fi.
 
-## Recursos
-- Touchpad para mover o ponteiro.
-- Clique esquerdo, direito, meio e duplo clique.
-- Rolagem vertical.
-- Digitação remota no campo que estiver em foco no notebook.
-- Modo de digitação em tempo real com ativação explícita.
+## Controles
+
+- Arraste o dedo na área grande para mover o ponteiro.
+- Use os botões para clique esquerdo, direito, meio e duplo clique.
+- Use os botões de rolagem para subir e descer.
+- Para digitar, primeiro clique no notebook no campo de destino.
+- No celular, ative **Digitação em tempo real** e digite no campo. Também é possível usar **Enviar texto**.
 
 ## Requisitos e segurança
-- Kali Linux com sessão gráfica X11 e variável `DISPLAY` definida.
-- Wayland não é suportado nesta versão.
-- O servidor escuta na rede local, na porta 8765 por padrão.
-- O caminho do endereço contém um token aleatório. Não compartilhe esse link.
-- Não exponha a porta à internet nem configure encaminhamento no roteador.
-- Antes de digitar remotamente, selecione no notebook o campo de destino.
+
+- Kali Linux com ambiente gráfico X11 e variável `DISPLAY` definida. Wayland não é suportado nesta versão.
+- Python 3 e `xdotool`.
+- O servidor usa a porta 8765 por padrão e escuta na rede local.
+- O caminho do endereço contém um token aleatório. Não compartilhe o link.
+- Não faça encaminhamento de porta no roteador nem exponha o servidor à internet.
+- Pressione Ctrl+C no terminal para encerrar o servidor.
