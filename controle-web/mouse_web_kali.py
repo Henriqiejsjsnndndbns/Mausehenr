@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Controle de mouse e teclado remoto para Kali Linux (X11), via navegador na LAN."""
-import http.server, json, os, secrets, shutil, socket, subprocess, sys, threading
+import http.server, json, os, secrets, shutil, socket, subprocess, sys, threading, time
 
 PORT = int(os.getenv("MOUSE_WEB_PORT", "8765"))
 TOKEN = secrets.token_urlsafe(24)
@@ -43,20 +43,127 @@ document.getElementById('txt').addEventListener('input',e=>{if(!live)return;let 
 function sendText(){req('type',{text:document.getElementById('txt').value})}
 </script></html>"""
 
-def cmd(*args):
+BACKEND = None
+YDOTOOL_SOCKET = None
+
+def run_input(args):
     with LOCK:
-        return subprocess.run(["xdotool", *map(str,args)], check=True, capture_output=True, text=True)
+        if BACKEND == "x11":
+            return subprocess.run(["xdotool", *map(str,args)], check=True, capture_output=True, text=True)
+        env = os.environ.copy()
+        env["YDOTOOL_SOCKET"] = YDOTOOL_SOCKET
+        return subprocess.run(["ydotool", *map(str,args)], check=True, capture_output=True, text=True)
+
+def detect_backend():
+    session = os.getenv("XDG_SESSION_TYPE", "").lower()
+    if session == "wayland" or os.getenv("WAYLAND_DISPLAY"):
+        return "wayland"
+    if session == "x11" or os.getenv("DISPLAY"):
+        return "x11"
+    sys.exit("ERRO: sessão gráfica não detectada. Abra o terminal no desktop.")
+
+def start_wayland_daemon():
+    global YDOTOOL_SOCKET
+    runtime = os.getenv("XDG_RUNTIME_DIR")
+    if not runtime:
+        sys.exit("ERRO: XDG_RUNTIME_DIR ausente na sessão Wayland.")
+    YDOTOOL_SOCKET = os.path.join(runtime, "mouse-web-ydotool.sock")
+    env = os.environ.copy()
+    env["YDOTOOL_SOCKET"] = YDOTOOL_SOCKET
+
+    if os.path.exists(YDOTOOL_SOCKET):
+        probe = subprocess.run(["ydotool", "debug"], env=env, capture_output=True, text=True)
+        if probe.returncode == 0:
+            return
+
+    print("Wayland usa /dev/uinput para criar mouse e teclado virtuais.")
+    if os.geteuid() != 0:
+        subprocess.run(["sudo", "-v"], check=True)
+        daemon = ["sudo", "-n", "ydotoold"]
+    else:
+        daemon = ["ydotoold"]
+    daemon += ["--socket-path", YDOTOOL_SOCKET, "--socket-perm", "0600",
+               "--socket-own", str(os.getuid()) + ":" + str(os.getgid())]
+    process = subprocess.Popen(daemon, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                               text=True, start_new_session=True)
+    for _ in range(40):
+        if process.poll() is not None:
+            detail = process.stderr.read().strip() if process.stderr else ""
+            sys.exit("ERRO ao iniciar ydotoold. Confira /dev/uinput. " + detail)
+        if os.path.exists(YDOTOOL_SOCKET):
+            probe = subprocess.run(["ydotool", "debug"], env=env, capture_output=True, text=True)
+            if probe.returncode == 0:
+                return
+        time.sleep(0.2)
+    sys.exit("ERRO: ydotoold não criou o socket. Verifique as permissões de /dev/uinput.")
 
 def install():
-    if not os.getenv("DISPLAY"):
-        sys.exit("ERRO: abra o terminal dentro do desktop gráfico X11 (DISPLAY ausente).")
-    if os.getenv("XDG_SESSION_TYPE","").lower()=="wayland":
-        sys.exit("ERRO: esta versão requer sessão X11; Wayland não é suportado.")
-    if not shutil.which("xdotool"):
-        if input("Instalar xdotool via sudo apt? [s/N] ").strip().lower()!="s":
+    global BACKEND
+    session = os.getenv("XDG_SESSION_TYPE", "").lower()
+    BACKEND = detect_backend()
+    if BACKEND == "x11":
+        if not shutil.which("xdotool"):
+            if input("Instalar xdotool via sudo apt? [s/N] ").strip().lower() != "s":
+                sys.exit("Instalação cancelada.")
+            subprocess.run(["sudo", "apt-get", "update"], check=True)
+            subprocess.run(["sudo", "apt-get", "install", "-y", "xdotool"], check=True)
+        return
+    missing = [p for p, binary in (("ydotool","ydotool"),("ydotoold","ydotoold")) if not shutil.which(binary)]
+    if missing:
+        print("Wayland precisa instalar: " + ", ".join(missing))
+        if input("Instalar pelo apt agora? [s/N] ").strip().lower() != "s":
             sys.exit("Instalação cancelada.")
-        subprocess.run(["sudo","apt-get","update"],check=True)
-        subprocess.run(["sudo","apt-get","install","-y","xdotool"],check=True)
+        subprocess.run(["sudo", "apt-get", "update"], check=True)
+        for package in missing:
+            result = subprocess.run(["sudo", "apt-get", "install", "-y", package])
+            if result.returncode:
+                sys.exit("Não foi possível instalar " + package + ". Instale pelo gerenciador do Kali.")
+    if not os.path.exists("/dev/uinput"):
+        sys.exit("ERRO: /dev/uinput não existe. O kernel precisa disponibilizar o módulo uinput.")
+    start_wayland_daemon()
+
+def cmd(*args):
+    return run_input(args)
+
+def send_mouse_move(dx, dy):
+    if BACKEND == "x11":
+        cmd("mousemove_relative", "--", round(dx*1100), round(dy*850))
+    else:
+        cmd("mousemove", "-x", round(dx*1100), "-y", round(dy*850))
+
+def send_click(button, count):
+    if BACKEND == "x11":
+        cmd("click", "--repeat", count, "--delay", 90, button)
+    else:
+        code = {"1":"0xC0", "3":"0xC1", "2":"0xC2"}[button]
+        cmd("click", "--repeat", count, "--next-delay", 90, code)
+
+def send_scroll(amount):
+    if BACKEND == "x11":
+        for _ in range(abs(amount)):
+            cmd("click", "4" if amount < 0 else "5")
+    else:
+        cmd("mousemove", "-w", "-x", "0", "-y", amount)
+
+def send_text(value):
+    if BACKEND == "x11":
+        cmd("type", "--clearmodifiers", "--delay", "0", "--", value)
+    else:
+        cmd("type", value)
+
+def send_key(key):
+    if BACKEND == "x11":
+        cmd("key", "ctrl+a" if key == "CTRL+A" else key)
+        return
+    keycodes = {
+        "Return":["28:1","28:0"], "BackSpace":["14:1","14:0"],
+        "Tab":["15:1","15:0"], "Escape":["1:1","1:0"],
+        "Delete":["111:1","111:0"], "Left":["105:1","105:0"],
+        "Right":["106:1","106:0"], "Up":["103:1","103:0"],
+        "Down":["108:1","108:0"], "CTRL+A":["29:1","30:1","30:0","29:0"]
+    }
+    cmd("key", *keycodes[key])
 
 def get_ip():
     s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
@@ -82,23 +189,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             d=json.loads(self.rfile.read(n) or b"{}");a=self.path[len(BASE+"/api/"):]
             if a=="move":
                 dx=max(-1,min(1,float(d["dx"])));dy=max(-1,min(1,float(d["dy"])))
-                cmd("mousemove_relative","--",round(dx*1100),round(dy*850))
+                send_mouse_move(dx, dy)
             elif a=="click":
                 b=str(d.get("button","1"))
                 if b not in ("1","2","3"):raise ValueError("Botão inválido")
-                cmd("click","--repeat",max(1,min(2,int(d.get("count",1)))),"--delay",90,b)
+                send_click(b, max(1,min(2,int(d.get("count",1)))))
             elif a=="scroll":
                 v=max(-12,min(12,int(d.get("amount",0))))
-                for _ in range(abs(v)):cmd("click","4" if v<0 else "5")
+                send_scroll(v)
             elif a=="type":
                 t=d.get("text","")
                 if not isinstance(t,str) or len(t)>4000:raise ValueError("Texto inválido ou muito longo")
-                cmd("type","--clearmodifiers","--delay","0","--",t)
+                send_text(t)
             elif a=="key":
                 k=d.get("key","")
-                if k=="CTRL+A":cmd("key","ctrl+a")
-                elif k in {"Return","BackSpace","Tab","Escape","Delete","Left","Right","Up","Down"}:cmd("key",k)
-                else:raise ValueError("Tecla não permitida")
+                if k not in {"CTRL+A","Return","BackSpace","Tab","Escape","Delete","Left","Right","Up","Down"}:raise ValueError("Tecla não permitida")
+                send_key(k)
             else:return self.reply(404,{"error":"Ação desconhecida"})
             self.reply(200,{"ok":True,"message":"Enviado"})
         except Exception as e:self.reply(400,{"error":str(e)[:400]})
@@ -106,9 +212,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 def main():
     install()
     server=http.server.ThreadingHTTPServer(("0.0.0.0",PORT),Handler)
-    print("\nMOUSE WEB KALI iniciado")
+    print("\nMOUSE WEB KALI iniciado (" + BACKEND.upper() + ")")
     print("Abra no navegador do celular, na mesma rede Wi-Fi:")
     print(f"http://{get_ip()}:{PORT}{BASE}/")
+    if BACKEND == "wayland": print("Backend Wayland: ydotool + ydotoold.")
     print("Mantenha o link privado. Ctrl+C encerra o servidor.")
     try:server.serve_forever()
     except KeyboardInterrupt:pass
