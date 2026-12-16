@@ -126,7 +126,12 @@ def install():
             if result.returncode:
                 sys.exit("Não foi possível instalar " + package + ". Instale pelo gerenciador do Kali.")
     if not os.path.exists("/dev/uinput"):
-        sys.exit("ERRO: /dev/uinput não existe. O kernel precisa disponibilizar o módulo uinput.")
+        print("O dispositivo /dev/uinput não existe. Vou tentar carregar o módulo do kernel.")
+        if input("Executar sudo modprobe uinput agora? [s/N] ").strip().lower() != "s":
+            sys.exit("Ative o módulo uinput e execute novamente.")
+        subprocess.run(["sudo", "modprobe", "uinput"], check=True)
+    if not os.path.exists("/dev/uinput"):
+        sys.exit("ERRO: /dev/uinput continua ausente. Este kernel pode não oferecer o módulo uinput.")
     start_wayland_daemon()
 
 def cmd(*args):
