@@ -18,8 +18,8 @@ p{color:#aebdd0;font-size:14px}#status{color:#8fdaa8;min-height:20px}
 </style><main><h2>Mouse Web Kali</h2><p>Arraste o dedo na área para mover a setinha do mouse.</p>
 <div id="pad" class="pad">Área de controle do mouse</div>
 <div class="grid">
-<button onclick="clickM('1')">Clique esquerdo</button><button onclick="clickM('2')">Clique direito</button><button onclick="clickM('1',2)">Duplo clique</button>
-<button onclick="clickM('3')">Clique do meio</button><button onclick="scrollM(-4)">Rolar ↑</button><button onclick="scrollM(4)">Rolar ↓</button>
+<button onclick="clickM('1')">Clique esquerdo</button><button onclick="clickM('3')">Clique direito</button><button onclick="clickM('1',2)">Duplo clique</button>
+<button onclick="clickM('2')">Clique do meio</button><button onclick="scrollM(-4)">Rolar ↑</button><button onclick="scrollM(4)">Rolar ↓</button>
 </div><h2>Digitação remota</h2><p>Ative o modo em tempo real. Digite no celular e o texto será enviado ao notebook. Primeiro selecione no notebook o campo onde deseja escrever.</p>
 <button id="toggle" onclick="toggleLive()">Digitação em tempo real: OFF</button>
 <textarea id="txt" placeholder="Digite aqui no celular..."></textarea>
