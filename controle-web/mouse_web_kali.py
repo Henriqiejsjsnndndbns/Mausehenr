@@ -10,23 +10,17 @@ PAGE = r"""<!doctype html><html lang="pt-BR"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Mouse Web Kali</title><style>
 *{box-sizing:border-box}body{background:#101722;color:#edf3fa;font:16px system-ui;margin:0;padding:16px}
-main{max-width:700px;margin:auto}h2{font-size:21px}.pad{height:42vh;min-height:220px;border:2px solid #49617c;border-radius:18px;background:#1a2939;display:grid;place-items:center;touch-action:none;color:#c4d3e3}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
-button{background:#2b4058;color:white;border:0;border-radius:11px;padding:14px 6px;font-weight:600}
-textarea{width:100%;height:120px;background:#0a111a;color:white;border:1px solid #49617c;border-radius:12px;padding:12px;font:16px system-ui}
+main{max-width:700px;margin:auto}h2{font-size:21px}.pad{height:55vh;min-height:260px;border:2px solid #49617c;border-radius:18px;background:#1a2939;display:grid;place-items:center;touch-action:none;color:#c4d3e3}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+button{background:#2b4058;color:white;border:0;border-radius:11px;padding:18px 8px;font-weight:600;font-size:16px}
 p{color:#aebdd0;font-size:14px}#status{color:#8fdaa8;min-height:20px}
-</style><main><h2>Mouse Web Kali</h2><p>Arraste o dedo na área para mover a setinha do mouse.</p>
+</style><main><h2>Mouse Web Kali</h2><p>Arraste o dedo na área para mover a setinha do notebook.</p>
 <div id="pad" class="pad">Área de controle do mouse</div>
 <div class="grid">
-<button onclick="clickM('1')">Clique esquerdo</button><button onclick="clickM('3')">Clique direito</button><button onclick="clickM('1',2)">Duplo clique</button>
-<button onclick="clickM('2')">Clique do meio</button><button onclick="scrollM(-4)">Rolar ↑</button><button onclick="scrollM(4)">Rolar ↓</button>
-</div><h2>Digitação remota</h2><p>Ative o modo em tempo real. Digite no celular e o texto será enviado ao notebook. Primeiro selecione no notebook o campo onde deseja escrever.</p>
-<button id="toggle" onclick="toggleLive()">Digitação em tempo real: OFF</button>
-<textarea id="txt" placeholder="Digite aqui no celular..."></textarea>
-<div class="grid"><button onclick="sendText()">Enviar texto</button><button onclick="key('Return')">Enter</button><button onclick="key('BackSpace')">Apagar</button></div>
-<p id="status">Conectado. Celular e notebook devem estar na mesma rede Wi-Fi.</p></main>
+<button onclick="clickM('1')">Clique esquerdo</button><button onclick="clickM('3')">Clique direito</button>
+</div><p id="status">Conectado. Celular e notebook devem estar na mesma rede Wi-Fi.</p></main>
 <script>
-const base=location.pathname.replace(/\/$/,'');let last=null,live=false,previous='';
+const base=location.pathname.replace(/\/$/,'');let last=null;
 const status=document.getElementById('status');
 async function req(a,d={}){try{let r=await fetch(base+'/api/'+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});let j=await r.json();if(!r.ok)throw Error(j.error);status.textContent=j.message||'Enviado';}catch(e){status.textContent='Erro: '+e.message}}
 const pad=document.getElementById('pad');
@@ -34,13 +28,7 @@ function point(e){let b=pad.getBoundingClientRect();return{x:(e.clientX-b.left)/
 pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);last=point(e)};
 pad.onpointermove=e=>{if(!last)return;let p=point(e),dx=p.x-last.x,dy=p.y-last.y;last=p;if(Math.abs(dx)+Math.abs(dy)>.0005)req('move',{dx,dy})};
 pad.onpointerup=pad.onpointercancel=()=>last=null;
-function clickM(button,count=1){req('click',{button,count})}
-function scrollM(amount){req('scroll',{amount})}
-function key(k){req('key',{key:k})}
-function toggleLive(){live=!live;previous=document.getElementById('txt').value;document.getElementById('toggle').textContent='Digitação em tempo real: '+(live?'ON':'OFF')}
-let timer;
-document.getElementById('txt').addEventListener('input',e=>{if(!live)return;let now=e.target.value,old=previous;clearTimeout(timer);timer=setTimeout(async()=>{let i=0;while(i<old.length&&i<now.length&&old[i]===now[i])i++;let gone=old.slice(i),added=now.slice(i);if(!gone&&added)await req('type',{text:added});else if(!added&&gone.length<40){for(let n=0;n<gone.length;n++)await req('key',{key:'BackSpace'})}else{await req('key',{key:'CTRL+A'});if(now)await req('type',{text:now})}previous=now},100)});
-function sendText(){req('type',{text:document.getElementById('txt').value})}
+function clickM(button){req('click',{button})}
 </script></html>"""
 
 BACKEND = None
@@ -150,31 +138,6 @@ def send_click(button, count):
         code = {"1":"0xC0", "3":"0xC1", "2":"0xC2"}[button]
         cmd("click", "--repeat", count, "--next-delay", 90, code)
 
-def send_scroll(amount):
-    if BACKEND == "x11":
-        for _ in range(abs(amount)):
-            cmd("click", "4" if amount < 0 else "5")
-    else:
-        cmd("mousemove", "-w", "-x", "0", "-y", amount)
-
-def send_text(value):
-    if BACKEND == "x11":
-        cmd("type", "--clearmodifiers", "--delay", "0", "--", value)
-    else:
-        cmd("type", value)
-
-def send_key(key):
-    if BACKEND == "x11":
-        cmd("key", "ctrl+a" if key == "CTRL+A" else key)
-        return
-    keycodes = {
-        "Return":["28:1","28:0"], "BackSpace":["14:1","14:0"],
-        "Tab":["15:1","15:0"], "Escape":["1:1","1:0"],
-        "Delete":["111:1","111:0"], "Left":["105:1","105:0"],
-        "Right":["106:1","106:0"], "Up":["103:1","103:0"],
-        "Down":["108:1","108:0"], "CTRL+A":["29:1","30:1","30:0","29:0"]
-    }
-    cmd("key", *keycodes[key])
 
 def get_ip():
     s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
@@ -205,17 +168,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 b=str(d.get("button","1"))
                 if b not in ("1","2","3"):raise ValueError("Botão inválido")
                 send_click(b, max(1,min(2,int(d.get("count",1)))))
-            elif a=="scroll":
-                v=max(-12,min(12,int(d.get("amount",0))))
-                send_scroll(v)
-            elif a=="type":
-                t=d.get("text","")
-                if not isinstance(t,str) or len(t)>4000:raise ValueError("Texto inválido ou muito longo")
-                send_text(t)
-            elif a=="key":
-                k=d.get("key","")
-                if k not in {"CTRL+A","Return","BackSpace","Tab","Escape","Delete","Left","Right","Up","Down"}:raise ValueError("Tecla não permitida")
-                send_key(k)
             else:return self.reply(404,{"error":"Ação desconhecida"})
             self.reply(200,{"ok":True,"message":"Enviado"})
         except Exception as e:self.reply(400,{"error":str(e)[:400]})
