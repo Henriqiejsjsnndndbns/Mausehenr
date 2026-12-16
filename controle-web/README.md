@@ -21,7 +21,7 @@ O programa detecta automaticamente a sessão gráfica:
 
 No Wayland, o daemon cria um dispositivo virtual de mouse e teclado. O programa cria um socket privado no diretório de runtime do usuário, com permissão restrita ao próprio usuário. Não adiciona o usuário ao grupo global `input` e não altera regras permanentes do sistema.
 
-Se o Kali não tiver o dispositivo `/dev/uinput), verifique se o módulo do kernel está disponível:
+Se o Kali não tiver o dispositivo `/dev/uinput`, verifique se o módulo do kernel está disponível:
 
 ```bash
 sudo modprobe uinput
